@@ -1,0 +1,56 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "LogicPi · sram · 构建",
+      "type": "process",
+      "command": "apio",
+      "args": [
+        "build",
+        "-e",
+        "sram"
+      ],
+      "problemMatcher": [],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "LogicPi · sram · 仿真测试",
+      "type": "process",
+      "command": "apio",
+      "args": [
+        "test",
+        "-e",
+        "sram",
+        "--default"
+      ],
+      "problemMatcher": [],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      }
+    },
+    {
+      "label": "LogicPi · sram · 临时下载到 SRAM",
+      "type": "process",
+      "command": "apio",
+      "args": [
+        "upload",
+        "-e",
+        "sram"
+      ],
+      "problemMatcher": [],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      }
+    }
+  ]
+}

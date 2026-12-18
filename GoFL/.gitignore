@@ -1,0 +1,7 @@
+_build/
+.build/
+obj_dir/
+impl/
+gao-*/
+*.vcd
+*.gprj.user
