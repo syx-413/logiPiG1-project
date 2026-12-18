@@ -1,0 +1,54 @@
+# GD32 / Xmake
+/Frtos_Control/.xmake/
+/Frtos_Control/build/
+/Frtos_Control/downfile/
+/Frtos_Control/backups/
+compile_commands.json
+.cache/
+
+# FPGA build and simulation (additional rules in GoFL/.gitignore)
+/GoFL/.apio/
+/GoFL/build/
+*.fst
+*.ghw
+
+# Local editor and OS files
+.idea/
+**/.vscode/*
+!/GoFL/.vscode/tasks.json
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+*.log
+__pycache__/
+*.pyc
+
+# Local credentials
+.env
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+
+# Local migration notes and one-off board diagnostics
+/Frtos_Control/FreeRTOS移植指南.md
+/Frtos_Control/tools/check-led.sh
+
+# Keep the active portable/GCC/ARM_CM4F port only
+/Frtos_Control/Middlewares/FreeRTOS/ARM_CM4F/
+/Frtos_Control/Middlewares/FreeRTOS/croutine.c
+/Frtos_Control/Middlewares/FreeRTOS/include/CMakeLists.txt
+/Frtos_Control/Middlewares/FreeRTOS/include/stdint.readme
+
+# Local simulation traces, crash dumps and temporary files
+*.vpd
+*.wlf
+*.dmp
+*.tmp
+*.bak
+*.orig
