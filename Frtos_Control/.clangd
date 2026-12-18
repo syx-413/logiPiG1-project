@@ -1,0 +1,5 @@
+# GD32 peripheral headers re-enter themselves through gd32f30x_libopt.h.
+If:
+  PathMatch: 'Firmware/GD32F30x_standard_peripheral/Include/gd32f30x_.*\.h'
+Diagnostics:
+  Suppress: [pp_including_mainfile_in_preamble]
