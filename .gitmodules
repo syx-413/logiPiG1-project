@@ -1,0 +1,3 @@
+[submodule "Frtos_Control/Middlewares/Middlewares/SEGGER_RTT"]
+	path = Frtos_Control/Middlewares/SEGGER_RTT
+	url = https://github.com/SEGGERMicro/RTT.git
