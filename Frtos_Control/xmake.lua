@@ -26,7 +26,42 @@ toolchain_end()
 
 set_toolchains("arm-none-eabi")
 
+option("log_backend")
+    set_default("rtt")
+    set_values("rtt", "uart", "both")
+    set_showmenu(true)
+    set_description("Log output via RTT, UART or both")
+option_end()
+
+option("ram_demo")
+    set_default(false)
+    set_showmenu(true)
+    set_description("Debug only: press SW1 to test FreeRTOS heap exhaustion")
+option_end()
+
+option("fpga_wave")
+    set_default(false)
+    set_showmenu(true)
+    set_description("Harmonic demo with SPI0 FPGA input")
+option_end()
+
+option("harmonic_demo")
+    set_default(false)
+    set_showmenu(true)
+    set_description("SW1 toggles a simulated fifth harmonic")
+option_end()
+
 target("Frtos_Control")
+    if has_config("fpga_wave") then
+        add_defines("FPGA_WAVE")
+        add_files("HarmonicDemo/fpga.c")
+        set_targetdir("build/fpga-wave/" .. get_config("mode"))
+    elseif has_config("harmonic_demo") then
+        set_targetdir("build/harmonic-demo/" .. get_config("mode"))
+    elseif has_config("ram_demo") and is_mode("debug") then
+        add_defines("RAM_DEMO")
+        set_targetdir("build/ram-demo")
+    end
     set_kind("binary")
     set_extension(".elf")
     set_languages("gnu11")
@@ -49,6 +84,7 @@ target("Frtos_Control")
     add_includedirs(
         "User",
         "BSP",
+        "Log",
         "Firmware/CMSIS",
         "Firmware/CMSIS/GD/GD32F30x/Include",
         "Firmware/GD32F30x_standard_peripheral/Include",
@@ -61,6 +97,7 @@ target("Frtos_Control")
     add_files(
         "User/*.c",
         "BSP/BSP.c",
+        "Log/log.c",
         "Firmware/CMSIS/GD/GD32F30x/Source/system_gd32f30x.c",
         "Firmware/CMSIS/GD/GD32F30x/Source/GCC/startup_gd32f30x_hd.S",
         "Firmware/CMSIS/GD/GD32F30x/Source/GCC/newlib/syscalls.c",
@@ -74,8 +111,22 @@ target("Frtos_Control")
         "Middlewares/FreeRTOS/stream_buffer.c",
         "Middlewares/FreeRTOS/portable/GCC/ARM_CM4F/port.c",
         "Middlewares/FreeRTOS/portable/MemMang/heap_4.c"
-
     )
+
+    local backend = get_config("log_backend")
+    if backend == "uart" or backend == "both" then
+        add_defines("LOG_BACKEND_UART")
+    end
+    if backend == "rtt" or backend == "both" then
+        add_defines("LOG_BACKEND_RTT")
+        add_includedirs("Middlewares/SEGGER_RTT/RTT")
+        add_files("Middlewares/SEGGER_RTT/RTT/SEGGER_RTT.c")
+    end
+    if has_config("harmonic_demo") or has_config("fpga_wave") then
+        remove_files("User/main.c")
+        add_files("HarmonicDemo/main.c", "HarmonicDemo/meter.c", "HarmonicDemo/params.c", "HarmonicDemo/storage.c")
+        add_syslinks("m")
+    end
 
     -- Common Cortex-M4F flags
     local mcu_flags = {
@@ -103,6 +154,7 @@ target("Frtos_Control")
 
     -- Mode-specific optimization
     if is_mode("debug") then
+        add_defines("LOG_ENABLE_DEBUG")
         set_optimize("none")
         add_cflags("-g3", {force = true})
         add_asflags("-g3", {force = true})
@@ -156,7 +208,7 @@ target("Frtos_Control")
                 print("  %-5s  %6d / %6d B  %6.2f%%  %6d B remaining",
                       name, used, total, used * 100 / total, total - used)
             end
-            usage("Flash", tonumber(code) + tonumber(data), 128 * 1024)
+            usage("Flash", tonumber(code) + tonumber(data), 124 * 1024)
             usage("RAM", tonumber(data) + tonumber(bss), 32 * 1024)
         else
             print(sizes)
@@ -286,8 +338,9 @@ task("monitor")
         end
 
         local baud = option.get("baud") or "115200"
-        local picocom = find_program("picocom")
-        local tio = find_program("tio")
+        -- picocom 不支持 --version，改用 --help 检测，忽略上次探测失败的缓存。
+        local picocom = find_program("picocom", {check = "--help", force = true})
+        local tio = not picocom and find_program("tio", {check = "--help", force = true})
 
         if picocom then
             print(string.format("Opening %s @ %s bps via picocom (exit: Ctrl+A then Ctrl+X)...", port, baud))
@@ -296,8 +349,45 @@ task("monitor")
             print(string.format("Opening %s @ %s bps via tio (exit: Ctrl+T then Q)...", port, baud))
             os.execv(tio, {"-b", baud, port})
         else
+            local python = find_program("python3", {check = {"-c", "import serial.tools.miniterm"}, force = true, cachekey = "pyserial"})
+            if not python then
+                raise("No serial monitor available. Install picocom, tio or python-pyserial.")
+            end
             print(string.format("Opening %s @ %s bps via pyserial miniterm (exit: Ctrl+])...", port, baud))
-            os.execv("python3", {"-m", "serial.tools.miniterm", port, baud})
+            os.execv(python, {"-m", "serial.tools.miniterm", port, baud})
         end
+    end)
+task_end()
+
+task("rtt")
+    set_category("plugin")
+
+    set_menu {
+        usage = "xmake rtt",
+        description = "Build, flash and monitor RTT via probe-rs",
+        options = {}
+    }
+
+    on_run(function ()
+        import("core.base.task")
+        import("core.project.config")
+        import("core.project.project")
+
+        config.load()
+        if config.get("log_backend") == "uart" then
+            raise("RTT disabled. Run xmake f --log_backend=rtt or --log_backend=both first.")
+        end
+        task.run("build")
+
+        local target = project.target("Frtos_Control")
+        local elffile = target:targetfile()
+
+        os.execv("probe-rs", {
+            "run",
+            "--chip", "GD32F303CB",
+            "--protocol", "swd",
+            "--speed", "2000",
+            elffile
+        })
     end)
 task_end()

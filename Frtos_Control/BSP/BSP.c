@@ -131,3 +131,46 @@ bool bsp_h6_read(bsp_h6_pin_t pin, bool *high)
     *high = gpio_read_level(h6[pin].port, h6[pin].mask);
     return true;
 }
+
+/* DAPLink 虚拟串口：MCU 的 PA9/TX 接调试器的 RX。只发送日志。 */
+void bsp_log_uart_init(void)
+{
+    rcu_periph_clock_enable(RCU_GPIOA);
+    rcu_periph_clock_enable(RCU_USART0);
+    rcu_periph_clock_enable(RCU_DMA0);
+    gpio_init(BSP_DAP_PORT, GPIO_MODE_AF_PP, GPIO_OSPEED_50MHZ, BSP_DAP_TX_PIN);
+
+    /* 复位后的默认格式为 8 位数据、无校验、1 位停止位。 */
+    usart_deinit(BSP_DAP_USART);
+    usart_baudrate_set(BSP_DAP_USART, 115200U);
+    usart_transmit_config(BSP_DAP_USART, USART_TRANSMIT_ENABLE);
+    usart_dma_transmit_config(BSP_DAP_USART, USART_TRANSMIT_DMA_ENABLE);
+    usart_enable(BSP_DAP_USART);
+
+    /* USART0_TX 对应 DMA0 通道 3。每次发送后内存地址前进一个字节，
+     * 串口的数据寄存器地址始终固定。通道在收到第一条日志后才启动。 */
+    dma_deinit(DMA0, DMA_CH3);
+    dma_parameter_struct tx = {
+        .periph_addr = (uint32_t)&USART_DATA(BSP_DAP_USART),
+        .periph_width = DMA_PERIPHERAL_WIDTH_8BIT,
+        .memory_width = DMA_MEMORY_WIDTH_8BIT,
+        .periph_inc = DMA_PERIPH_INCREASE_DISABLE,
+        .memory_inc = DMA_MEMORY_INCREASE_ENABLE,
+        .direction = DMA_MEMORY_TO_PERIPHERAL,
+        .priority = DMA_PRIORITY_LOW,
+    };
+    dma_init(DMA0, DMA_CH3, &tx);
+    dma_interrupt_enable(DMA0, DMA_CH3, DMA_INT_FTF | DMA_INT_ERR);
+    /* 中断里调用 FreeRTOS FromISR 接口，抢占优先级数值必须 >= 5。 */
+    nvic_irq_enable(DMA0_Channel3_IRQn, 6, 0);
+}
+
+/* 仅日志任务调用。DMA 异步读取 data，传输结束前不能修改这段内存。 */
+void bsp_log_uart_send(const char *data, uint16_t size)
+{
+    dma_channel_disable(DMA0, DMA_CH3);
+    dma_flag_clear(DMA0, DMA_CH3, DMA_FLAG_G);
+    DMA_CH3MADDR(DMA0) = (uint32_t)data;
+    DMA_CH3CNT(DMA0) = size;
+    dma_channel_enable(DMA0, DMA_CH3);
+}

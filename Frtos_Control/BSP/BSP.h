@@ -41,7 +41,9 @@ bool bsp_h6_init_output(bsp_h6_pin_t pin, bool initial_high);
 bool bsp_h6_write(bsp_h6_pin_t pin, bool high);
 bool bsp_h6_read(bsp_h6_pin_t pin, bool *high);
 
-/* 以下仅描述连线，不配置复用功能或启动外设。 */
+/* 日志使用 PA9 发送，谐波演示另启用 PA10 接收参数。 */
+void bsp_log_uart_init(void);
+void bsp_log_uart_send(const char *data, uint16_t size);
 #define BSP_DAP_USART     USART0
 #define BSP_DAP_PORT      GPIOA
 #define BSP_DAP_TX_PIN    GPIO_PIN_9

@@ -4,6 +4,19 @@
 #include <stdint.h>
 extern uint32_t SystemCoreClock;
 
+/* Debug 下由内核在切换任务时记账。Release 不启用 DWT 和任务快照。 */
+#ifdef LOG_ENABLE_DEBUG
+void runtime_clock_init(void);
+uint64_t runtime_cycles(void);
+#define configUSE_TRACE_FACILITY 1
+#define INCLUDE_xTaskGetIdleTaskHandle 1
+#define configRECORD_STACK_HIGH_ADDRESS 1
+#define configGENERATE_RUN_TIME_STATS 1
+#define configRUN_TIME_COUNTER_TYPE uint64_t
+#define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS() runtime_clock_init()
+#define portGET_RUN_TIME_COUNTER_VALUE() runtime_cycles()
+#endif
+
 /* 调度器 */
 #define configUSE_PREEMPTION                    1
 #define configUSE_TIME_SLICING                  1
